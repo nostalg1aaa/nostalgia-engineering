@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手势回放 · Nostalgia’s Engineering</title>
+<style>
+* {box-sizing:border-box}
+body {background:#f4f6f4;color:#122e3e;font:16px/1.65 system-ui,sans-serif;margin:0}
+main {max-width:850px;margin:auto;padding:5vh 5vw}
+header {color:#126b63;font:bold 12px monospace;letter-spacing:2px}
+h1 {margin:12px 0 4px;font-size:clamp(26px,5vw,38px)}
+p {margin:0 0 22px;color:#466175}
+figure {margin:0;background:#122e3e;border-radius:14px;overflow:hidden}
+canvas {width:100%;display:block}
+figcaption {display:flex;justify-content:space-between;padding:12px 5%;color:#effcfc;background:#1d4151;font-variant-numeric:tabular-nums;gap:8px;flex-wrap:wrap}
+nav {display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+button {font:inherit;padding:7px 15px;background:#fff;border:1px solid #b6c9c6;color:#17334a;border-radius:8px;cursor:pointer}
+button[aria-pressed=true] {background:#086e66;color:white}
+small {color:#466175}
+</style>
+<main>
+<header>NOSTALGIA / GESTURE LAB</header>
+<h1>从手部关键点到连续缩放</h1>
+<p>切换模拟手势，观察右侧的同心圆。所有输入都由代码生成，无需摄像头。</p>
+<figure>
+<canvas width="1000" height="440" aria-label="左侧显示模拟手部骨架，右侧显示缩放和镜像指针"></canvas>
+<figcaption><span id="status"></span><span id="zoom"></span></figcaption>
+</figure>
+<nav aria-label="选择模拟输入">
+<button data-pose="open">张开</button><button data-pose="fist">握拳</button>
+<button data-pose="point">指向</button><button data-pose="two">双手</button>
+<button data-pose="none">离开</button><button id="reset">复位</button>
+</nav>
+<small>保持 100 ms 后开始缩放。换方向会重新计时，双手或空帧会停止缩放。复位可回到初始倍率。</small>
+</main>
+<script type="module">
+import { createGestureTracker } from './tracker.mjs';
+import { pose } from './poses.mjs';
+const ctx = document.querySelector('canvas').getContext('2d');
+const buttons = document.querySelectorAll('[data-pose]');
+const status = document.querySelector('#status');
+const zoom = document.querySelector('#zoom');
+let hands, scale = 1, previous = 0, frame;
+const tracker = createGestureTracker({
+  onZoom() { return true; },
+  onStatus(text, state) { frame = state; status.textContent = text; }
+});
+function select(kind) {
+  hands = kind === 'none' ? [] : kind === 'two' ? [pose('open'), pose('fist')] : [pose(kind)];
+  for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.pose === kind);
+}
+for (const b of buttons) b.onclick = () => select(b.dataset.pose);
+document.querySelector('#reset').onclick = () => { tracker.reset(); scale = 1; select('point'); };
+select('point');
+function circle(x,y,r,fill) {
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } else ctx.stroke();
+}
+function render(now) {
+  tracker.update(hands, [], now, 1);
+  const dt = Math.min(now-previous, 50) / 1000;
+  previous = now;
+  scale = Math.min(2, Math.max(.4, scale * Math.exp(.7*frame.zoomDirection*dt)));
+  zoom.textContent = scale.toFixed(2) + ' ×';
+  ctx.clearRect(0,0,1000,440);
+  ctx.fillStyle = '#325565'; ctx.fillRect(499,35,2,370);
+  ctx.lineWidth = 4;
+  hands.forEach((hand,i) => {
+    const size = hands.length === 2 ? 285 : 500;
+    const xy = p => [250 + (p.x-.5)*size + (hands.length === 2 ? i*212-106 : 0), 220+(p.y-.5)*size];
+    ctx.strokeStyle = '#62d7bf';
+    for (let j=1;j<=17;j+=4) {
+      ctx.beginPath(); ctx.moveTo(...xy(hand[0]));
+      for(let k=j;k<j+4;k++) ctx.lineTo(...xy(hand[k]));
+      ctx.stroke();
+    }
+    for(const p of hand) circle(...xy(p),6,'#ecffff');
+  });
+  ctx.strokeStyle = '#527689'; ctx.lineWidth = 2;
+  for (let i=1;i<=4;i++) circle(750,220,24*i*scale);
+  circle(750,220,6,'#62d7bf');
+  if(frame.point) circle(500+frame.point.x*500,frame.point.y*440,12,'#ffbf76');
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</html>

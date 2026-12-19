@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.exe
+arm/robot-arm-control
+arm/*.csv
+wear/scores.csv
+scores.csv
+.DS_Store
